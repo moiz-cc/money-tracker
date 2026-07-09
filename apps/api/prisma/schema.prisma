@@ -1,0 +1,60 @@
+// Money Tracker — Prisma schema
+// Using SQLite for local dev. SQLite has no native Decimal type, so amounts
+// are stored as Float (rounded to 2dp at the API boundary). Swapping the
+// datasource to PostgreSQL later lets you change `Float` to `Decimal(12, 2)`
+// for exact precision without touching application code shape.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String   @id @default(cuid())
+  name           String
+  email          String   @unique
+  passwordHash   String
+  currencySymbol String   @default("$")
+  createdAt      DateTime @default(now())
+
+  purposes     Purpose[]
+  transactions Transaction[]
+}
+
+model Purpose {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  color     String   @default("#1D5C3F")
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model Transaction {
+  id        String   @id @default(cuid())
+  userId    String
+  purposeId String
+  type      String // "IN" | "OUT"
+  amount    Float
+  note      String?
+  recipient String?
+  date      DateTime
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose Purpose @relation(fields: [purposeId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([purposeId])
+  @@index([userId, date])
+}

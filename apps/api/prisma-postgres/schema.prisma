@@ -1,0 +1,68 @@
+// Money Tracker — production Prisma schema (PostgreSQL, for Supabase)
+// Mirrors ../prisma/schema.prisma exactly except for the datasource provider.
+// Kept as a separate schema (with its own migrations folder) so local dev on
+// SQLite and production on Postgres don't share incompatible migration
+// history. Amounts stay Float here too (not Decimal) so the generated
+// Prisma Client types match the SQLite client 1:1 — no amount-handling
+// code differs between dev and prod.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  // DATABASE_URL: Supabase's transaction-mode pooler — used for normal
+  // app queries (good for many short-lived serverless-style connections).
+  url       = env("DATABASE_URL")
+  // DIRECT_URL: Supabase's session-mode pooler (or a direct connection) —
+  // required for `prisma db push` / migrations, since the transaction
+  // pooler doesn't support the prepared statements those need.
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id             String   @id @default(cuid())
+  name           String
+  email          String   @unique
+  passwordHash   String
+  currencySymbol String   @default("$")
+  createdAt      DateTime @default(now())
+
+  purposes     Purpose[]
+  transactions Transaction[]
+}
+
+model Purpose {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  color     String   @default("#1D5C3F")
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model Transaction {
+  id        String   @id @default(cuid())
+  userId    String
+  purposeId String
+  type      String // "IN" | "OUT"
+  amount    Float
+  note      String?
+  recipient String?
+  date      DateTime
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose Purpose @relation(fields: [purposeId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([purposeId])
+  @@index([userId, date])
+}
